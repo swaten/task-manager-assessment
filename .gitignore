@@ -1,0 +1,22 @@
+# Local environment / secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & build output
+node_modules/
+vendor/
+dist/
+
+# Test artifacts
+test-results/
+playwright-report/
+blob-report/
+.phpunit.cache/
+.phpunit.result.cache
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

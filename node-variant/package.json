@@ -1,0 +1,19 @@
+{
+  "name": "task-manager-node-variant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Task 5: GET /api/tasks re-implemented with Node.js/Express + PostgreSQL",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "pg": "^8.16.0"
+  }
+}

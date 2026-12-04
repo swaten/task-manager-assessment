@@ -1,0 +1,24 @@
+{
+  "name": "task-manager-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Playwright end-to-end tests: positive workflow for the Task Manager assessment (API + UI)",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:ui": "playwright test --project=ui",
+    "test:headed": "playwright test --project=ui --headed",
+    "test:debug": "playwright test --ui",
+    "report": "playwright show-report",
+    "install-browsers": "playwright install chromium",
+    "test:watch": "node watch.mjs",
+    "test:watch:positive": "node watch.mjs positive",
+    "test:watch:negative": "node watch.mjs negative",
+    "test:negative": "playwright test api-negative ui-negative",
+    "test:positive": "playwright test api-positive ui-positive"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0"
+  }
+}

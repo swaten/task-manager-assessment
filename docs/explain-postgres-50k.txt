@@ -1,0 +1,161 @@
+-- EXPLAIN (ANALYZE) captured on PostgreSQL 19.0 (embedded) with 200 users / 50,000 random tasks, after ANALYZE.
+-- Schema: node-variant/sql/01_schema.sql (same indexes as the MySQL schema).
+
+-- Q1 user tasks by status (page 1)
+SELECT id,title,status,priority,due_date,created_at FROM tasks WHERE user_id = 42 AND status = 'todo' ORDER BY created_at DESC, id DESC LIMIT 10
+
+Limit (actual time=0.153..0.154 rows=10.00 loops=1)
+  Buffers: shared hit=28 dirtied=1 written=1
+  ->  Incremental Sort (actual time=0.151..0.152 rows=10.00 loops=1)
+        Sort Key: created_at DESC, id DESC
+        Presorted Key: created_at
+        Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+        Buffers: shared hit=28 dirtied=1 written=1
+        ->  Index Scan using tasks_user_status_created_idx on tasks (actual time=0.103..0.142 rows=11.00 loops=1)
+              Index Cond: ((user_id = 42) AND (status = 'todo'::task_status))
+              Index Searches: 1
+              Buffers: shared hit=28 dirtied=1 written=1
+Planning:
+  Buffers: shared hit=91
+Planning Time: 0.261 ms
+Execution Time: 0.170 ms
+
+-- Q2 admin: all tasks by status with owner
+SELECT t.id,t.title,t.status,u.name,u.email FROM tasks t JOIN users u ON u.id = t.user_id WHERE t.status = 'in-progress' ORDER BY t.created_at DESC, t.id DESC LIMIT 10
+
+Limit (actual time=0.084..0.085 rows=10.00 loops=1)
+  Buffers: shared hit=42
+  ->  Incremental Sort (actual time=0.083..0.084 rows=10.00 loops=1)
+        Sort Key: t.created_at DESC, t.id DESC
+        Presorted Key: t.created_at
+        Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 26kB  Peak Memory: 26kB
+        Buffers: shared hit=42
+        ->  Nested Loop (actual time=0.026..0.078 rows=11.00 loops=1)
+              Buffers: shared hit=42
+              ->  Index Scan using tasks_status_created_idx on tasks t (actual time=0.019..0.056 rows=11.00 loops=1)
+                    Index Cond: (status = 'in-progress'::task_status)
+                    Index Searches: 1
+                    Buffers: shared hit=25
+              ->  Memoize (actual time=0.002..0.002 rows=1.00 loops=11)
+                    Cache Key: t.user_id
+                    Cache Mode: logical
+                    Hits: 0  Misses: 11  Evictions: 0  Overflows: 0  Memory Usage: 2kB
+                    Buffers: shared hit=17
+                    ->  Index Scan using users_pkey on users u (actual time=0.001..0.001 rows=1.00 loops=11)
+                          Index Cond: (id = t.user_id)
+                          Index Searches: 11
+                          Buffers: shared hit=17
+Planning:
+  Buffers: shared hit=86
+Planning Time: 0.299 ms
+Execution Time: 0.104 ms
+
+-- Q3 task counts per user
+SELECT u.id,u.name,r.name AS role,COUNT(t.id) total, SUM(CASE WHEN t.status='todo' THEN 1 ELSE 0 END) todo FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN tasks t ON t.user_id=u.id GROUP BY u.id,u.name,r.name ORDER BY u.name LIMIT 15
+
+Limit (actual time=21.411..21.414 rows=15.00 loops=1)
+  Buffers: shared hit=1118
+  ->  Sort (actual time=21.410..21.412 rows=15.00 loops=1)
+        Sort Key: u.name
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=1118
+        ->  Finalize GroupAggregate (actual time=21.326..21.386 rows=200.00 loops=1)
+              Group Key: u.id, r.name
+              Buffers: shared hit=1118
+              ->  Sort (actual time=21.320..21.328 rows=200.00 loops=1)
+                    Sort Key: u.id, r.name
+                    Sort Method: quicksort  Memory: 35kB
+                    Buffers: shared hit=1118
+                    ->  Nested Loop (actual time=21.237..21.300 rows=200.00 loops=1)
+                          Join Filter: (u.role_id = r.id)
+                          Rows Removed by Join Filter: 200
+                          Buffers: shared hit=1118
+                          ->  Index Scan using roles_name_key on roles r (actual time=0.002..0.005 rows=2.00 loops=1)
+                                Index Searches: 1
+                                Buffers: shared hit=2
+                          ->  Materialize (actual time=10.605..10.632 rows=200.00 loops=2)
+                                Storage: Memory  Maximum Storage: 29kB
+                                Buffers: shared hit=1116
+                                ->  Partial HashAggregate (actual time=21.208..21.226 rows=200.00 loops=1)
+                                      Group Key: u.id, u.role_id
+                                      Batches: 1  Memory Usage: 48kB
+                                      Buffers: shared hit=1116
+                                      ->  Hash Right Join (actual time=0.184..13.269 rows=50000.00 loops=1)
+                                            Hash Cond: (t.user_id = u.id)
+                                            Buffers: shared hit=1116
+                                            ->  Seq Scan on tasks t (actual time=0.142..4.305 rows=50000.00 loops=1)
+                                                  Buffers: shared hit=1114
+                                            ->  Hash (actual time=0.039..0.039 rows=200.00 loops=1)
+                                                  Buckets: 1024  Batches: 1  Memory Usage: 18kB
+                                                  Buffers: shared hit=2
+                                                  ->  Seq Scan on users u (actual time=0.007..0.023 rows=200.00 loops=1)
+                                                        Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=82
+Planning Time: 0.614 ms
+Execution Time: 21.455 ms
+
+-- Q4 dashboard summary for a user
+SELECT status, COUNT(*) FROM tasks WHERE user_id = 42 GROUP BY status
+
+HashAggregate (actual time=0.238..0.239 rows=3.00 loops=1)
+  Group Key: status
+  Batches: 1  Memory Usage: 32kB
+  Buffers: shared hit=202
+  ->  Bitmap Heap Scan on tasks (actual time=0.042..0.208 rows=246.00 loops=1)
+        Recheck Cond: (user_id = 42)
+        Heap Blocks: exact=198
+        Buffers: shared hit=202
+        ->  Bitmap Index Scan on tasks_user_status_created_idx (actual time=0.024..0.024 rows=246.00 loops=1)
+              Index Cond: (user_id = 42)
+              Index Searches: 1
+              Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.056 ms
+Execution Time: 0.253 ms
+
+
+-- Q3 TUNED, step 1: page of users
+SELECT u.id,u.name,u.email,r.name AS role FROM users u JOIN roles r ON r.id=u.role_id ORDER BY u.name LIMIT 15 OFFSET 0
+
+Limit (actual time=0.068..0.070 rows=15.00 loops=1)
+  Buffers: shared hit=3
+  ->  Sort (actual time=0.067..0.068 rows=15.00 loops=1)
+        Sort Key: u.name
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=3
+        ->  Hash Join (actual time=0.010..0.044 rows=200.00 loops=1)
+              Hash Cond: (u.role_id = r.id)
+              Buffers: shared hit=3
+              ->  Seq Scan on users u (actual time=0.004..0.012 rows=200.00 loops=1)
+                    Buffers: shared hit=2
+              ->  Hash (actual time=0.004..0.004 rows=2.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on roles r (actual time=0.002..0.002 rows=2.00 loops=1)
+                          Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.079 ms
+Execution Time: 0.081 ms
+
+-- Q3 TUNED, step 2: counts for those users only
+SELECT user_id, status, COUNT(*) FROM tasks WHERE user_id IN (1,10,100,101,102,103,104,105,106,107,108,109,11,110,111) GROUP BY user_id, status
+
+HashAggregate (actual time=2.669..2.676 rows=45.00 loops=1)
+  Group Key: user_id, status
+  Batches: 1  Memory Usage: 49kB
+  Buffers: shared hit=1064 dirtied=1 written=1
+  ->  Bitmap Heap Scan on tasks (actual time=0.419..2.213 rows=3694.00 loops=1)
+        Recheck Cond: (user_id = ANY ('{1,10,100,101,102,103,104,105,106,107,108,109,11,110,111}'::bigint[]))
+        Heap Blocks: exact=516
+        Buffers: shared hit=1064 dirtied=1 written=1
+        ->  Bitmap Index Scan on tasks_user_status_created_idx (actual time=0.291..0.291 rows=3694.00 loops=1)
+              Index Cond: (user_id = ANY ('{1,10,100,101,102,103,104,105,106,107,108,109,11,110,111}'::bigint[]))
+              Index Searches: 3
+              Buffers: shared hit=33
+Planning:
+  Buffers: shared hit=55 read=1
+Planning Time: 0.392 ms
+Execution Time: 2.702 ms
